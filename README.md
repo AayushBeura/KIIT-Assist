@@ -1,10 +1,9 @@
+
+<img width="3328" height="635" alt="KITAssist_banner" src="https://github.com/user-attachments/assets/a4315b9f-200d-4c63-ac6f-b13447849883" />
+
 # KIIT Assist 🎓
 
-A comprehensive complaint management and announcement system for KIIT University built with Flutter and Supabase.
-
-![Flutter](https://img.shields.io/badge/Flutter-3.0+-02569B?logo=flutter)
-![Supabase](https://img.shields.io/badge/Supabase-Backend-3ECF8E?logo=supabase)
-![License](https://img.shields.io/badge/License-MIT-green)
+A comprehensive, real-time complaint management and announcement system specifically designed for KIIT University's campus ecosystem. Built with Flutter and Supabase, this mobile application streamlines the grievance redressal process for students, faculty, and hostel administration while ensuring location-based security, intelligent complaint routing to mentors and wardens, and transparent resolution tracking with automated email notifications.
 
 ## 📱 Features
 
@@ -60,8 +59,8 @@ flutter doctor
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/yourusername/kiitassist.git
-cd kiitassist
+git clone https://github.com/AayushBeura/KIIT-Assist.git
+cd KIIT-Assist
 ```
 
 ### 2. Install Dependencies
@@ -91,83 +90,128 @@ Create a `config.json` file in the project root:
 Run the following SQL in your Supabase SQL Editor:
 
 ```sql
--- Users table
-CREATE TABLE users (
-  id UUID PRIMARY KEY REFERENCES auth.users(id),
-  email TEXT UNIQUE NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('student', 'faculty', 'warden')),
-  fullname TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+CREATE TABLE public.academic_announcements (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  author_id uuid NOT NULL,
+  title text NOT NULL,
+  content text NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT academic_announcements_pkey PRIMARY KEY (id),
+  CONSTRAINT academic_announcements_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.faculty(id)
 );
 
--- Students table
-CREATE TABLE students (
-  id UUID PRIMARY KEY REFERENCES users(id),
-  rollnumber INTEGER UNIQUE NOT NULL,
-  year INTEGER NOT NULL,
-  semester INTEGER NOT NULL,
-  section TEXT NOT NULL,
-  hostel_id UUID REFERENCES hostels(id),
-  mentor_id UUID REFERENCES faculty(id),
-  fullname TEXT NOT NULL
+CREATE TABLE public.authorized_devices (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  user_id uuid NOT NULL,
+  user_type USER-DEFINED NOT NULL,
+  device_id text NOT NULL UNIQUE,
+  device_name text NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT authorized_devices_pkey PRIMARY KEY (id),
+  CONSTRAINT authorized_devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id)
 );
 
--- Faculty table
-CREATE TABLE faculty (
-  id UUID PRIMARY KEY REFERENCES users(id),
-  faculty_id TEXT UNIQUE NOT NULL,
-  fullname TEXT NOT NULL,
-  department TEXT NOT NULL,
-  assigned_section TEXT
+CREATE TABLE public.complaint_attachments (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  complaint_id uuid NOT NULL,
+  file_url text NOT NULL,
+  file_name text,
+  uploaded_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT complaint_attachments_pkey PRIMARY KEY (id),
+  CONSTRAINT complaint_attachments_complaint_id_fkey FOREIGN KEY (complaint_id) REFERENCES public.complaints(id)
 );
 
--- Wardens table
-CREATE TABLE wardens (
-  id UUID PRIMARY KEY REFERENCES users(id),
-  warden_id TEXT UNIQUE NOT NULL,
-  fullname TEXT NOT NULL,
-  assigned_hostel_id UUID REFERENCES hostels(id)
+CREATE TABLE public.complaint_comments (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  complaint_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  comment_text text NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT complaint_comments_pkey PRIMARY KEY (id),
+  CONSTRAINT complaint_comments_complaint_id_fkey FOREIGN KEY (complaint_id) REFERENCES public.complaints(id),
+  CONSTRAINT complaint_comments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id)
 );
 
--- Hostels table
-CREATE TABLE hostels (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  hostel_name TEXT UNIQUE NOT NULL,
-  superintendent_id UUID REFERENCES faculty(id)
+CREATE TABLE public.complaints (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  student_id uuid NOT NULL,
+  assigned_to_faculty_id uuid,
+  assigned_to_warden_id uuid,
+  complaint_type text NOT NULL CHECK (complaint_type = ANY (ARRAY['Academic'::text, 'Hostel'::text, 'Other'::text])),
+  title text NOT NULL,
+  details text NOT NULL,
+  status text NOT NULL DEFAULT 'Pending'::text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone,
+  CONSTRAINT complaints_pkey PRIMARY KEY (id),
+  CONSTRAINT complaints_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id),
+  CONSTRAINT complaints_assigned_to_faculty_id_fkey FOREIGN KEY (assigned_to_faculty_id) REFERENCES public.faculty(id),
+  CONSTRAINT complaints_assigned_to_warden_id_fkey FOREIGN KEY (assigned_to_warden_id) REFERENCES public.wardens(id)
 );
 
--- Complaints table
-CREATE TABLE complaints (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  student_id UUID REFERENCES students(id) NOT NULL,
-  complaint_type TEXT NOT NULL,
-  title TEXT NOT NULL,
-  details TEXT NOT NULL,
-  status TEXT DEFAULT 'Pending',
-  assigned_to_faculty_id UUID REFERENCES faculty(id),
-  assigned_to_warden_id UUID REFERENCES wardens(id),
-  access_token TEXT,
-  file_url TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+CREATE TABLE public.faculty (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  faculty_id text NOT NULL UNIQUE,
+  full_name text NOT NULL,
+  department text NOT NULL,
+  assigned_section text,
+  CONSTRAINT faculty_pkey PRIMARY KEY (id),
+  CONSTRAINT faculty_id_fkey FOREIGN KEY (id) REFERENCES public.users(id)
 );
 
--- Announcements tables
-CREATE TABLE academic_announcements (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  author_id UUID REFERENCES faculty(id) NOT NULL,
-  title TEXT NOT NULL,
-  content TEXT NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+CREATE TABLE public.hostel_announcements (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  hostel_id uuid NOT NULL,
+  author_id uuid,
+  title text NOT NULL,
+  content text NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT hostel_announcements_pkey PRIMARY KEY (id),
+  CONSTRAINT hostel_announcements_hostel_id_fkey FOREIGN KEY (hostel_id) REFERENCES public.hostels(id),
+  CONSTRAINT hostel_announcements_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.users(id)
 );
 
-CREATE TABLE hostel_announcements (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  author_id UUID REFERENCES wardens(id) NOT NULL,
-  hostel_id UUID REFERENCES hostels(id) NOT NULL,
-  title TEXT NOT NULL,
-  content TEXT NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+CREATE TABLE public.hostels (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  hostel_name text NOT NULL UNIQUE,
+  superintendent_id uuid,
+  CONSTRAINT hostels_pkey PRIMARY KEY (id),
+  CONSTRAINT hostels_superintendent_id_fkey FOREIGN KEY (superintendent_id) REFERENCES public.faculty(id),
+  CONSTRAINT fk_hostel_superintendent FOREIGN KEY (superintendent_id) REFERENCES public.faculty(id)
+);
+
+CREATE TABLE public.students (
+  id uuid NOT NULL,
+  roll_number bigint NOT NULL UNIQUE,
+  full_name text NOT NULL,
+  year integer NOT NULL,
+  semester integer NOT NULL,
+  section text NOT NULL,
+  hostel_id uuid,
+  mentor_id uuid,
+  CONSTRAINT students_pkey PRIMARY KEY (id),
+  CONSTRAINT students_id_fkey FOREIGN KEY (id) REFERENCES public.users(id),
+  CONSTRAINT students_hostel_id_fkey FOREIGN KEY (hostel_id) REFERENCES public.hostels(id),
+  CONSTRAINT fk_mentor FOREIGN KEY (mentor_id) REFERENCES public.faculty(id)
+);
+
+CREATE TABLE public.users (
+  id uuid NOT NULL,
+  email text UNIQUE,
+  role text NOT NULL DEFAULT 'student'::text,
+  full_name text,
+  CONSTRAINT users_pkey PRIMARY KEY (id),
+  CONSTRAINT users_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id)
+);
+
+CREATE TABLE public.wardens (
+  id uuid NOT NULL,
+  warden_id text NOT NULL UNIQUE,
+  full_name text NOT NULL,
+  assigned_hostel_id uuid,
+  CONSTRAINT wardens_pkey PRIMARY KEY (id),
+  CONSTRAINT wardens_id_fkey FOREIGN KEY (id) REFERENCES public.users(id),
+  CONSTRAINT wardens_assigned_hostel_id_fkey FOREIGN KEY (assigned_hostel_id) REFERENCES public.hostels(id)
 );
 ```
 
